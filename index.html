@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hành Trình Xuyên Á - Khôi Phục Toàn Diện</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <style>
+        :root {
+            --gold: #f1c40f;
+            --blue-deep: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --success: #2ecc71;
+            --error: #e74c3c;
+        }
+
+        body { 
+            margin: 0; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: linear-gradient(135deg, #0f172a, #1e293b); 
+            color: white; 
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .main-layout {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        .game-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            position: relative;
+        }
+
+        .camera-sidebar {
+            width: 300px;
+            background: rgba(0, 0, 0, 0.3);
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            gap: 15px;
+            z-index: 100;
+        }
+
+        .screen { 
+            display: none; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            width: 100%;
+            height: 100%;
+            animation: fadeIn 0.4s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        #lobby-screen { display: flex; }
+        .hero-title { font-size: 3.5rem; color: var(--gold); text-shadow: 0 5px 15px rgba(0,0,0,0.5); margin: 0; }
+
+        .level-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 30px; }
+        .lvl-btn {
+            width: 80px; height: 80px; border-radius: 50%; border: 3px solid white;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.8rem; font-weight: bold; cursor: pointer; transition: 0.3s;
+        }
+        .lvl-btn.done { background: var(--success); border-color: var(--success); }
+        .lvl-btn:hover:not(.done) { background: var(--gold); color: black; border-color: var(--gold); }
+
+        .quiz-container { 
+            background: var(--card-bg); 
+            backdrop-filter: blur(10px);
+            padding: 40px; 
+            border-radius: 30px; 
+            width: 100%; 
+            max-width: 800px; 
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        #q-text { font-size: 1.8rem; margin-bottom: 30px; font-weight: bold; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .opt-card { 
+            padding: 25px; background: rgba(255,255,255,0.05); 
+            border: 3px solid transparent; border-radius: 15px; 
+            font-size: 1.2rem; transition: 0.3s; text-align: left;
+        }
+        .opt-card.detecting { border-color: var(--gold); background: rgba(241, 196, 15, 0.15); transform: scale(1.02); }
+
+        #cam-box {
+            width: 240px; height: 180px; border-radius: 15px; overflow: hidden;
+            background: #000; border: 2px solid var(--gold); position: relative;
+        }
+        #video-preview, #canvas-overlay { width: 100%; height: 100%; position: absolute; transform: scaleX(-1); object-fit: cover; }
+        
+        #hand-status {
+            background: var(--gold); color: #000; padding: 10px; border-radius: 10px;
+            font-weight: bold; width: 100%; text-align: center;
+        }
+
+        .timer-circle { font-size: 4rem; font-weight: 900; color: var(--gold); margin-bottom: 10px; }
+        .progress-bar { width: 100%; max-width: 800px; height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; margin-bottom: 30px; overflow: hidden; }
+        #progress-fill { height: 100%; background: var(--gold); width: 100%; transition: 0.1s linear; }
+
+        .btn-main {
+            padding: 15px 45px; background: var(--gold); color: #000;
+            border: none; border-radius: 50px; font-weight: bold; font-size: 1.1rem;
+            cursor: pointer; text-transform: uppercase; transition: 0.3s;
+        }
+        .btn-main:hover { transform: scale(1.05); background: white; }
+
+        .guide-text { font-size: 0.85rem; opacity: 0.8; line-height: 1.6; background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; }
+    </style>
+</head>
+<body>
+
+    <div class="main-layout">
+        <div class="game-area">
+            <div id="lobby-screen" class="screen">
+                <h1 class="hero-title">HÀNH TRÌNH XUYÊN Á</h1>
+                <p style="font-size: 1.2rem; opacity: 0.7; margin-bottom: 40px;">Chinh phục lịch sử bằng cử chỉ tay</p>
+                <button class="btn-main" onclick="showLevels()">VÀO SẢNH CHỜ</button>
+            </div>
+
+            <div id="level-screen" class="screen">
+                <h2 style="font-size: 2rem;">CHỌN CỬA ẢI</h2>
+                <div class="level-grid" id="lvl-grid"></div>
+                <div id="finish-area" style="margin-top: 40px;"></div>
+            </div>
+
+            <div id="quiz-screen" class="screen">
+                <div class="timer-circle" id="timer-val">15</div>
+                <div class="progress-bar"><div id="progress-fill"></div></div>
+                
+                <div class="quiz-container">
+                    <div id="q-text">Đang tải câu hỏi...</div>
+                    <div class="options-grid">
+                        <div id="opt-A" class="opt-card">A</div>
+                        <div id="opt-B" class="opt-card">B</div>
+                        <div id="opt-C" class="opt-card">C</div>
+                        <div id="opt-D" class="opt-card">D</div>
+                    </div>
+                </div>
+                <button id="next-btn" class="btn-main" style="margin-top: 30px; display: none;" onclick="showLevels()">TIẾP TỤC</button>
+            </div>
+
+            <div id="result-screen" class="screen">
+                <h1 style="font-size: 3rem;">HÀNH TRÌNH KẾT THÚC</h1>
+                <div id="res-icon" style="font-size: 6rem; margin: 20px;">🏆</div>
+                <h2 id="res-score">Bạn đúng 0/6 câu</h2>
+                <button class="btn-main" onclick="location.reload()">CHƠI LẠI TỪ ĐẦU</button>
+            </div>
+        </div>
+
+        <div class="camera-sidebar">
+            <h3 style="color: var(--gold); margin: 0;">ĐIỀU KHIỂN TAY</h3>
+            <div id="cam-box">
+                <video id="video-preview" autoplay playsinline></video>
+                <canvas id="canvas-overlay"></canvas>
+            </div>
+            <div id="hand-status">Đang đợi camera...</div>
+
+            <div class="guide-text">
+                ☝️ 1 ngón: Đáp án A<br>
+                ✌️ 2 ngón: Đáp án B<br>
+                🖖 4 ngón: Đáp án C<br>
+                🖐️ 5 ngón: Đáp án D<br>
+                <hr style="border:0; border-top:1px solid rgba(255,255,255,0.1); margin: 10px 0;">
+                <p style="color: var(--gold); font-weight: bold; text-align: center;">Giữ 1.2 giây để chọn</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const quizData = [
+            { q: "Quốc gia nào thực hiện Minh Trị Duy Tân (1868)?", a: "Trung Quốc", b: "Nhật Bản", c: "Ấn Độ", d: "Việt Nam", correct: "B" },
+            { q: "Học thuyết 'Tam Dân' (Dân tộc độc lập, Dân quyền tự do...) là của ai?", a: "Tôn Trung Sơn", b: "Khang Hữu Vi", c: "Lương Khải Siêu", d: "Từ Hi Thái Hậu", correct: "A" },
+            { q: "Đảng Quốc Đại là chính đảng của giai cấp nào ở Ấn Độ?", a: "Công nhân", b: "Nông dân", c: "Tư sản dân tộc", d: "Địa chủ", correct: "C" },
+            { q: "Cuối thế kỷ XIX, quốc gia duy nhất ở ĐNA giữ được độc lập là?", a: "Việt Nam", b: "Lào", c: "Campuchia", d: "Xiêm (Thái Lan)", correct: "D" },
+            { q: "Đến cuối thế kỷ XIX, Việt Nam trở thành thuộc địa của nước nào?", a: "Anh", b: "Pháp", c: "Tây Ban Nha", d: "Hà Lan", correct: "B" },
+            { q: "Mục đích chung của các phong trào giải phóng dân tộc ở ĐNA là?", a: "Mở rộng lãnh thổ", b: "Hợp tác kinh tế", c: "Giành độc lập dân tộc", d: "Theo đuổi CNXH", correct: "C" }
+        ];
+
+        let currentQ = -1;
+        let doneLevels = [];
+        let totalScore = 0;
+        let isActive = false;
+        let timeCount = 15;
+        let timerId;
+        let holdTimeCount = 0;
+
+        function showLevels() {
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById('level-screen').style.display = 'flex';
+            isActive = false;
+            clearInterval(timerId);
+
+            const grid = document.getElementById('lvl-grid');
+            grid.innerHTML = '';
+            quizData.forEach((_, i) => {
+                const b = document.createElement('div');
+                b.className = `lvl-btn ${doneLevels.includes(i) ? 'done' : ''}`;
+                b.innerText = i + 1;
+                if(!doneLevels.includes(i)) b.onclick = () => startQuiz(i);
+                grid.appendChild(b);
+            });
+
+            if(doneLevels.length === quizData.length) {
+                document.getElementById('finish-area').innerHTML = `<button class="btn-main" onclick="showFinal()">XEM KẾT QUẢ</button>`;
+            }
+        }
+
+        function startQuiz(idx) {
+            currentQ = idx;
+            isActive = true;
+            timeCount = 15;
+            holdTimeCount = 0;
+
+            document.querySelectorAll('.opt-card').forEach(c => {
+                c.style.background = "rgba(255,255,255,0.05)";
+                c.style.borderColor = "transparent";
+                c.classList.remove('detecting');
+            });
+            document.getElementById('next-btn').style.display = 'none';
+
+            const data = quizData[idx];
+            document.getElementById('q-text').innerText = data.q;
+            document.getElementById('opt-A').innerText = "A. " + data.a;
+            document.getElementById('opt-B').innerText = "B. " + data.b;
+            document.getElementById('opt-C').innerText = "C. " + data.c;
+            document.getElementById('opt-D').innerText = "D. " + data.d;
+
+            document.getElementById('level-screen').style.display = 'none';
+            document.getElementById('quiz-screen').style.display = 'flex';
+
+            clearInterval(timerId);
+            timerId = setInterval(() => {
+                timeCount -= 0.1;
+                if(timeCount < 0) timeCount = 0;
+                document.getElementById('timer-val').innerText = Math.ceil(timeCount);
+                document.getElementById('progress-fill').style.width = (timeCount/15)*100 + "%";
+                if(timeCount <= 0) submitChoice("NONE");
+            }, 100);
+        }
+
+        function submitChoice(choice) {
+            if(!isActive) return;
+            isActive = false;
+            clearInterval(timerId);
+            doneLevels.push(currentQ);
+
+            const correct = quizData[currentQ].correct;
+            const correctEl = document.getElementById('opt-' + correct);
+            if(correctEl) {
+                correctEl.style.background = "rgba(46, 204, 113, 0.4)";
+                correctEl.style.borderColor = "var(--success)";
+            }
+
+            if(choice !== correct && choice !== "NONE") {
+                const wrongEl = document.getElementById('opt-' + choice);
+                if(wrongEl) {
+                    wrongEl.style.background = "rgba(231, 76, 60, 0.4)";
+                    wrongEl.style.borderColor = "var(--error)";
+                }
+            } else if(choice === correct) {
+                totalScore++;
+            }
+
+            document.getElementById('next-btn').style.display = 'block';
+        }
+
+        function showFinal() {
+            document.getElementById('level-screen').style.display = 'none';
+            document.getElementById('result-screen').style.display = 'flex';
+            document.getElementById('res-score').innerText = `Hành trình hoàn tất! Bạn đúng ${totalScore}/${quizData.length} câu.`;
+        }
+
+        // --- HANDS TRACKING ---
+        const videoElement = document.getElementById('video-preview');
+        const canvasElement = document.getElementById('canvas-overlay');
+        const canvasCtx = canvasElement.getContext('2d');
+        const statusLabel = document.getElementById('hand-status');
+
+        const handTracker = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        handTracker.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.8,
+            minTrackingConfidence: 0.8
+        });
+
+        handTracker.onResults(results => {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            
+            let fingerCount = 0;
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#f1c40f', lineWidth: 2});
+                
+                if (landmarks[8].y < landmarks[6].y) fingerCount++;
+                if (landmarks[12].y < landmarks[10].y) fingerCount++;
+                if (landmarks[16].y < landmarks[14].y) fingerCount++;
+                if (landmarks[20].y < landmarks[18].y) fingerCount++;
+                if (Math.abs(landmarks[4].x - landmarks[17].x) > 0.12) fingerCount++; 
+
+                statusLabel.innerText = fingerCount + " Ngón tay";
+                
+                if(isActive) {
+                    let sel = "";
+                    if(fingerCount === 1) sel = "A";
+                    else if(fingerCount === 2) sel = "B";
+                    else if(fingerCount === 4) sel = "C";
+                    else if(fingerCount === 5) sel = "D";
+
+                    document.querySelectorAll('.opt-card').forEach(o => o.classList.remove('detecting'));
+                    if(sel) {
+                        document.getElementById('opt-' + sel).classList.add('detecting');
+                        holdTimeCount++;
+                        if(holdTimeCount > 12) submitChoice(sel); 
+                    } else {
+                        holdTimeCount = 0;
+                    }
+                }
+            } else {
+                statusLabel.innerText = "Không tìm thấy tay";
+                holdTimeCount = 0;
+            }
+            canvasCtx.restore();
+        });
+
+        const camControl = new Camera(videoElement, {
+            onFrame: async () => { await handTracker.send({image: videoElement}); },
+            width: 480, height: 360
+        });
+        camControl.start();
+
+        function resizeCanvas() {
+            canvasElement.width = videoElement.clientWidth;
+            canvasElement.height = videoElement.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        setTimeout(resizeCanvas, 2000);
+
+    </script>
+</body>
+</html>
